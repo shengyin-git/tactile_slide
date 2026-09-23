@@ -1,165 +1,55 @@
-"""Tactile force, contact-centering, and heading feedback from the sphere demo."""
-
-from dataclasses import dataclass
-from typing import Optional
+"""Turn tactile force, contact position, and path heading into a small pose step."""
 
 import numpy as np
 
-
-@dataclass
-class PID1D:
-    kp: float
-    ki: float = 0.0
-    kd: float = 0.0
-    i_limit: float = 1000000.0
-    dt: float = 0.02
-    out_limit: Optional[float] = None
-
-    def __post_init__(self):
-        self.i_term = 0.0
-        self.prev_err = 0.0
-        self.has_prev = False
-
-    def reset(self):
-        self.i_term = 0.0
-        self.prev_err = 0.0
-        self.has_prev = False
-
-    def step(self, err):
-        self.i_term = float(
-            np.clip(self.i_term + err * self.dt, -self.i_limit, self.i_limit)
-        )
-        d_err = 0.0 if not self.has_prev else (err - self.prev_err) / self.dt
-        self.prev_err = float(err)
-        self.has_prev = True
-        out = self.kp * err + self.ki * self.i_term + self.kd * d_err
-        if self.out_limit is not None:
-            out = float(np.clip(out, -self.out_limit, self.out_limit))
-        return float(out)
+TARGET_FORCE = 10.0  # Sum of tactile deformation values, not Newtons.
+FORCE_TOLERANCE = 0.25
+MAX_NORMAL_STEP = 6e-5  # Metres per control step.
+MAX_ROTATION_STEP = 0.06  # Radians per control step.
+CONTACT_CENTER = (59.5, 79.5)  # Centre of the 120 x 160 tactile image.
 
 
-class DeltaPoseController:
-    """Convert tactile contact and heading errors to a body-local pose step.
+def rotation_step(error, gain, tolerance):
+    """Ignore small errors, otherwise turn toward the target with a bounded step."""
+    if abs(error) <= tolerance:
+        return 0.0
+    return float(np.clip(gain * error, -MAX_ROTATION_STEP, MAX_ROTATION_STEP))
 
-    Translation axes are normal, lateral, forward. Rotation axes are forward,
-    lateral, normal (the original demo's roll, pitch, yaw convention).
-    """
 
-    def __init__(
-        self,
-        target_force=10,
-        kp_force_z=0.0002,
-        ki_force_z=0.0,
-        kd_force_z=8e-05,
-        force_deadband=0.5,
-        dnormal_max=6e-05,
-        target_center=[80, 70],
-        center_deadband_uv_px=[2, 2],
-        kp_center_roll=0.0007,
-        ki_center_roll=0.0,
-        kd_center_roll=0.0002,
-        droll_max=np.deg2rad(0.15),
-        kp_center_pitch=0.0007,
-        ki_center_pitch=0.0,
-        kd_center_pitch=0.0002,
-        dpitch_max=np.deg2rad(0.15),
-        kp_center_yaw=None,
-        ki_center_yaw=0.0,
-        kd_center_yaw=None,
-        dyaw_max=None,
-        roll_from_u_sign=1.0,
-        pitch_from_v_sign=-1.0,
-        yaw_from_heading_sign=-1.0,
-        heading_deadband_rad=np.deg2rad(2.0),
-        dt=0.02,
-    ):
-        self.target_force = target_force
-        self.force_deadband = force_deadband
-        self.pid_force_normal = PID1D(
-            kp_force_z, ki_force_z, kd_force_z, out_limit=dnormal_max, dt=dt
-        )
-        self.desired_center_px = target_center
-        self.center_deadband_px = center_deadband_uv_px
-        self.pid_roll = PID1D(
-            kp_center_roll, ki_center_roll, kd_center_roll, out_limit=droll_max, dt=dt
-        )
-        self.pid_pitch = PID1D(
-            kp_center_pitch,
-            ki_center_pitch,
-            kd_center_pitch,
-            out_limit=dpitch_max,
-            dt=dt,
-        )
-        self.pid_yaw = PID1D(
-            kp_center_roll if kp_center_yaw is None else kp_center_yaw,
-            ki_center_yaw,
-            kd_center_roll if kd_center_yaw is None else kd_center_yaw,
-            out_limit=droll_max if dyaw_max is None else dyaw_max,
-            dt=dt,
-        )
-        self.roll_from_u_sign = float(roll_from_u_sign)
-        self.pitch_from_v_sign = float(pitch_from_v_sign)
-        self.yaw_from_heading_sign = float(yaw_from_heading_sign)
-        self.heading_deadband_rad = float(max(0.0, heading_deadband_rad))
-        self.ev_filt = 0.0
-        self.ef_filt = 0.0
-        self.dt = float(dt)
+class TactileController:
+    def __init__(self, dt=0.02):
+        self.dt = dt
+        self.previous_force_error = None
 
-    def reset(self, delta_forward=0.0, delta_lateral=0.0):
-        self.forward_local = delta_forward
-        self.lateral_local = delta_lateral
-        self.ev_filt = 0.0
-        self.eu_filt = 0.0
-        self.ef_filt = 0.0
+    def step(self, force, center, lateral=0.0, forward=0.0, heading=0.0):
+        """Return [normal, lateral, forward, roll, pitch, yaw] in the sensor frame.
 
-    def compute_delta(
-        self, contact_center_px=None, contact_force=None, target_heading_error_rad=None
-    ):
-        d_forward = self.forward_local
-        d_lateral = self.lateral_local
-        ef = float(self.target_force - contact_force)
-        af = 1.0
-        self.ef_filt = float((1.0 - af) * self.ef_filt + af * ef)
-        ef_ctrl = float(self.ef_filt)
-        if abs(ef_ctrl) <= float(self.force_deadband):
-            d_normal = 0.0
-            self.pid_force_normal.reset()
+        Roll, pitch, and yaw rotate about the forward, lateral, and normal axes.
+        The gains and limits match the original sphere example.
+        """
+        # Press or retract to maintain tactile contact (proportional + derivative).
+        error = TARGET_FORCE - force
+        if abs(error) <= FORCE_TOLERANCE:
+            normal = 0.0
+            self.previous_force_error = None
         else:
-            d_normal = self.pid_force_normal.step(ef_ctrl)
-        if contact_center_px is not None:
-            eu = float(self.desired_center_px[0] - contact_center_px[0])
-            ev = float(self.desired_center_px[1] - contact_center_px[1])
-        else:
-            (eu, ev) = (0.0, 0.0)
-        (dead_u, dead_v) = (self.center_deadband_px[0], self.center_deadband_px[1])
-        if abs(eu) <= dead_u:
-            droll = 0.0
-            self.pid_roll.reset()
-        else:
-            droll_cmd = self.pid_roll.step(eu)
-            droll = self.roll_from_u_sign * droll_cmd
-        a = 1.0
-        self.ev_filt = float((1.0 - a) * self.ev_filt + a * ev)
-        ev_ctrl = float(self.ev_filt)
-        if abs(ev_ctrl) <= dead_v:
-            dpitch = 0.0
-            self.pid_pitch.reset()
-        else:
-            dpitch_cmd = self.pid_pitch.step(ev_ctrl)
-            dpitch = self.pitch_from_v_sign * dpitch_cmd
-        if target_heading_error_rad is None:
-            dyaw = 0.0
-            heading_err = 0.0
-            self.pid_yaw.reset()
-        else:
-            heading_err = float(target_heading_error_rad)
-            if abs(heading_err) <= self.heading_deadband_rad:
-                dyaw = 0.0
-                self.pid_yaw.reset()
-            else:
-                dyaw_cmd = self.pid_yaw.step(heading_err)
-                dyaw = self.yaw_from_heading_sign * dyaw_cmd
-        dpose = np.array(
-            [d_normal, d_lateral, d_forward, droll, dpitch, dyaw], dtype=np.float64
+            derivative = (
+                0.0
+                if self.previous_force_error is None
+                else (error - self.previous_force_error) / self.dt
+            )
+            normal = np.clip(
+                1e-4 * error + 1e-6 * derivative, -MAX_NORMAL_STEP, MAX_NORMAL_STEP
+            )
+            self.previous_force_error = error
+
+        # Tilt the sensor to keep the contact patch centred on its tactile image.
+        error_u, error_v = (
+            (0.0, 0.0)
+            if center is None
+            else (CONTACT_CENTER[0] - center[0], CONTACT_CENTER[1] - center[1])
         )
-        return dpose
+        roll = rotation_step(error_u, 2.4e-3, 2.0)
+        pitch = -rotation_step(error_v, 2.4e-3, 2.0)
+        yaw = -rotation_step(heading, 4.8e-2, np.deg2rad(0.1))
+        return np.array([normal, lateral, forward, roll, pitch, yaw], dtype=float)

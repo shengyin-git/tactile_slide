@@ -1,43 +1,52 @@
 # tactile_slide
 
-A standalone, simplified copy of AcTExplore's `examples/examples_sphere_f10`.
-A DIGIT sensor presses onto a sphere and follows one circular path using the
-original tactile force, contact-centering, and heading feedback. Depth
-compensation is disabled by default.
+A DIGIT tactile sensor presses onto a sphere and follows one circular lap.
+PyBullet opens by default; a cyan line traces the sensor's actual body-frame
+origin. Tactile feedback stays active. Depth compensation is **off by default**.
 
 ## Run
 
-Use the existing `actexplore` conda environment:
+From this folder, using your existing `actexplore` conda environment:
+
+```bash
+./run.sh
+```
+
+The launcher selects `actexplore` automatically. To use an already activated
+environment instead:
 
 ```bash
 conda activate actexplore
-cd /home/shengyin/projects/tactile_slide
 python run.py
 ```
 
-PyBullet visualization opens by default. The simulation starts automatically,
-presses into contact, then traces the circle at 8 mm/s. After one lap, the window
-stays open. Close it or press Ctrl+C in the terminal to exit. A desktop display
-is required for the default visualization. A cyan line traces the actual DIGIT
-sensor body-frame origin during pressing and sliding, and remains visible after
-the lap finishes.
+The simulation starts immediately and leaves the window open after one lap.
+Close the window or press Ctrl+C to exit. The default view needs a desktop display.
+Normal runs produce no console output, extra plots, recordings, or saved data.
 
-Only the PyBullet scene is shown. Tactile force/depth feedback remains internal;
-there are no extra plots, tactile image windows, videos, saved data, or normal-run
-console output.
-
-For a short run that closes automatically:
+Optional commands (flags also work with `python run.py`):
 
 ```bash
-python run.py --steps 100
+./run.sh --steps 100                 # Short run, then close automatically.
+./run.sh --headless --steps 100      # No window; tactile rendering uses EGL.
+./run.sh --depth-compensation       # Explicitly enable depth compensation.
 ```
 
-For a run without a window (using EGL for the tactile renderer):
+`--steps` counts sliding steps after pressing into contact.
 
-```bash
-python run.py --headless --steps 100
-```
+## Read the code
 
-`--steps` counts sliding steps after the initial contact phase. Omitting it runs
-one lap. The sphere/DIGIT assets and the required TACTO code are included, so the
-copy does not import or read files from the original AcTExplore repository.
+Start with `run.py`: it creates the simulation, calls `press()`, then `slide()`.
+The time step and commanded sliding speed are at the top of that file.
+Each step reads tactile contact, computes a small change in sensor pose, and
+moves the sensor. The circle follower chooses the tangential direction; tactile
+feedback adjusts the normal position and orientation to maintain contact.
+
+- `simulation.py`: sphere and sensor setup, tactile observations, movement, cyan trace.
+- `controller.py`: force, contact-centering, and heading feedback with fixed demo gains.
+- `path_following.py`: the 30-point circular path and tangential movement commands.
+- `depth_compensation.py`: optional compensation; skipped entirely when disabled.
+
+`tacto/` and `assets/` contain the bundled renderer and models. `_quiet.py` keeps
+native graphics-library messages quiet while allowing Python errors to be shown.
+This copy runs independently of the original AcTExplore repository.

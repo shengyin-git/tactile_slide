@@ -1,80 +1,47 @@
-"""Run the circular tactile slide with one PyBullet window and no console chatter."""
+"""Start the demo: make contact, slide around the sphere, and keep the view open."""
 
 import argparse
-import ctypes
 import os
 import sys
-import time
-from contextlib import contextmanager
 
+from _quiet import quiet_simulation
 
-@contextmanager
-def quiet_simulation():
-    """Silence native PyBullet startup/shutdown output as well as library warnings.
-
-    Restore the terminal before an exception propagates, so failures stay visible.
-    """
-    sys.stdout.flush()
-    sys.stderr.flush()
-    saved = [os.dup(1), os.dup(2)]
-    libc = ctypes.CDLL(None)
-    try:
-        with open(os.devnull, "w") as sink:
-            os.dup2(sink.fileno(), 1)
-            os.dup2(sink.fileno(), 2)
-            try:
-                yield
-            finally:
-                sys.stdout.flush()
-                sys.stderr.flush()
-                libc.fflush(None)
-    finally:
-        for target, original in zip((1, 2), saved):
-            os.dup2(original, target)
-            os.close(original)
-
-
-def positive_steps(value):
-    steps = int(value)
-    if steps < 1:
-        raise argparse.ArgumentTypeError("steps must be positive")
-    return steps
+TIME_STEP = 0.02  # Seconds per control step.
+SLIDE_SPEED = 0.008  # Commanded tangential speed in metres per second.
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Slide a DIGIT sensor in a circle on a sphere."
+    parser = argparse.ArgumentParser(description="Tactile sliding around a sphere.")
+    parser.add_argument("--headless", action="store_true", help="run without a window")
+    parser.add_argument(
+        "--steps", type=int, help="stop after N sliding steps and close"
     )
     parser.add_argument(
-        "--headless", action="store_true", help="run without the PyBullet window"
-    )
-    parser.add_argument(
-        "--steps",
-        type=positive_steps,
-        help="stop after this many sliding steps and close",
+        "--depth-compensation",
+        action="store_true",
+        help="enable optional depth compensation (default: off)",
     )
     args = parser.parse_args()
+    if args.steps is not None and args.steps < 1:
+        parser.error("--steps must be positive")
     if args.headless:
         os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
     sys.dont_write_bytecode = True
+
     with quiet_simulation():
         import pybullet as p
         from simulation import SphereSlideEnv
 
-        env = SphereSlideEnv(gui=not args.headless)
+        env = SphereSlideEnv(
+            gui=not args.headless,
+            dt=TIME_STEP,
+            depth_compensation=args.depth_compensation,
+        )
         try:
-            for phase in (env.press(), env.slide(args.steps)):
-                while p.isConnected(env.cid):
-                    start = time.monotonic()
-                    try:
-                        next(phase)
-                    except StopIteration:
-                        break
-                    if not args.headless:
-                        time.sleep(max(0.0, 0.02 - (time.monotonic() - start)))
+            env.press()
+            env.slide(speed=SLIDE_SPEED, max_steps=args.steps)
             if not args.headless and args.steps is None:
-                while p.isConnected(env.cid):
-                    time.sleep(0.05)
+                env.wait_until_closed()
         except p.error:
             if p.isConnected(env.cid):
                 raise
