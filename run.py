@@ -16,11 +16,6 @@ def main():
     parser.add_argument(
         "--steps", type=int, help="stop after N sliding steps and close"
     )
-    parser.add_argument(
-        "--depth-compensation",
-        action="store_true",
-        help="enable optional depth compensation (default: off)",
-    )
     args = parser.parse_args()
     if args.steps is not None and args.steps < 1:
         parser.error("--steps must be positive")
@@ -32,11 +27,7 @@ def main():
         import pybullet as p
         from simulation import SphereSlideEnv
 
-        env = SphereSlideEnv(
-            gui=not args.headless,
-            dt=TIME_STEP,
-            depth_compensation=args.depth_compensation,
-        )
+        env = SphereSlideEnv(gui=not args.headless, dt=TIME_STEP)
         try:
             env.press()
             env.slide(speed=SLIDE_SPEED, max_steps=args.steps)

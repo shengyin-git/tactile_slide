@@ -2,7 +2,8 @@
 
 A DIGIT tactile sensor presses onto a sphere and follows one circular lap.
 PyBullet opens by default; a cyan line traces the sensor's actual body-frame
-origin. Tactile feedback stays active. Depth compensation is **off by default**.
+origin. The controller targets 10 N of simulated normal contact force from
+TACTO's PyBullet contacts.
 
 ## Run
 
@@ -29,7 +30,6 @@ Optional commands (flags also work with `python run.py`):
 ```bash
 ./run.sh --steps 100                 # Short run, then close automatically.
 ./run.sh --headless --steps 100      # No window; tactile rendering uses EGL.
-./run.sh --depth-compensation       # Explicitly enable depth compensation.
 ```
 
 `--steps` counts sliding steps after pressing into contact.
@@ -38,14 +38,14 @@ Optional commands (flags also work with `python run.py`):
 
 Start with `run.py`: it creates the simulation, calls `press()`, then `slide()`.
 The time step and commanded sliding speed are at the top of that file.
-Each step reads tactile contact, computes a small change in sensor pose, and
-moves the sensor. The circle follower chooses the tangential direction; tactile
-feedback adjusts the normal position and orientation to maintain contact.
+Each step drives the DIGIT toward its commanded pose with a force-limited
+constraint and advances PyBullet dynamics. The circle follower sets the
+tangential direction. TACTO's normal force controls the normal motion, and the
+rendered depth image supplies the contact centre for orientation.
 
 - `simulation.py`: sphere and sensor setup, tactile observations, movement, cyan trace.
 - `controller.py`: force, contact-centering, and heading feedback with fixed demo gains.
 - `path_following.py`: the 30-point circular path and tangential movement commands.
-- `depth_compensation.py`: optional compensation; skipped entirely when disabled.
 
 `tacto/` and `assets/` contain the bundled renderer and models. `_quiet.py` keeps
 native graphics-library messages quiet while allowing Python errors to be shown.

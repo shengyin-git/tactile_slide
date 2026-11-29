@@ -2,9 +2,10 @@
 
 import numpy as np
 
-TARGET_FORCE = 10.0  # Sum of tactile deformation values, not Newtons.
-FORCE_TOLERANCE = 0.25
-MAX_NORMAL_STEP = 6e-5  # Metres per control step.
+TARGET_FORCE = 10.0  # Newtons of simulated normal contact force.
+FORCE_TOLERANCE = 0.25  # Newtons.
+NORMAL_FORCE_RATE_GAIN = 0.002  # Metres per newton per second.
+MAX_NORMAL_STEP = 1.8e-4  # Metres per control step.
 MAX_ROTATION_STEP = 0.06  # Radians per control step.
 CONTACT_CENTER = (59.5, 79.5)  # Centre of the 120 x 160 tactile image.
 
@@ -18,30 +19,20 @@ def rotation_step(error, gain, tolerance):
 
 class TactileController:
     def __init__(self, dt=0.02):
-        self.dt = dt
-        self.previous_force_error = None
+        self.normal_force_gain = NORMAL_FORCE_RATE_GAIN * dt
 
     def step(self, force, center, lateral=0.0, forward=0.0, heading=0.0):
         """Return [normal, lateral, forward, roll, pitch, yaw] in the sensor frame.
 
         Roll, pitch, and yaw rotate about the forward, lateral, and normal axes.
-        The gains and limits match the original sphere example.
         """
-        # Press or retract to maintain tactile contact (proportional + derivative).
+        # Press or retract based on the solver's normal contact force.
         error = TARGET_FORCE - force
-        if abs(error) <= FORCE_TOLERANCE:
-            normal = 0.0
-            self.previous_force_error = None
-        else:
-            derivative = (
-                0.0
-                if self.previous_force_error is None
-                else (error - self.previous_force_error) / self.dt
-            )
-            normal = np.clip(
-                1e-4 * error + 1e-6 * derivative, -MAX_NORMAL_STEP, MAX_NORMAL_STEP
-            )
-            self.previous_force_error = error
+        normal = (
+            0.0
+            if abs(error) <= FORCE_TOLERANCE
+            else float(np.clip(self.normal_force_gain * error, -MAX_NORMAL_STEP, MAX_NORMAL_STEP))
+        )
 
         # Tilt the sensor to keep the contact patch centred on its tactile image.
         error_u, error_v = (

@@ -23,7 +23,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <geometry>
-	    <mesh filename="pb_sphere_vhacd.obj" scale="0.06 0.06 0.06"/>
+        <sphere radius="0.06"/>
       </geometry>
     </collision>
   </link>

@@ -1,6 +1,6 @@
 <?xml version="1.0" ?>
 <robot name="digit">
-  <link concave="yes" name="baseLink">
+  <link name="baseLink">
     <inertial>
       <origin rpy="0 0 0" xyz="0 0 0"/>
        <mass value=".1"/>
@@ -15,10 +15,11 @@
         <color rgba="0.996078431372549 0.8901960784313725 0.8313725490196079 1"/>
       </material>
     </visual>
-    <collision concave="yes">
-      <origin rpy="0 0 0" xyz="0 0 0"/>
-     <geometry>
-				<mesh filename="digit.STL" scale="1 1 1"/>
+    <!-- The compliant contact surface sits at the front of the gel. -->
+    <collision>
+      <origin rpy="0 0 0" xyz="0.021 0 0.015"/>
+      <geometry>
+        <box size="0.002 0.020 0.030"/>
       </geometry>
     </collision>
   </link>
