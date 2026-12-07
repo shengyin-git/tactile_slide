@@ -1,0 +1,28 @@
+{
+  "contact": {
+    "samples": 262,
+    "csv_path": "/ws/slide_swabbing/output/feats_force_history_depth_applied_20261207_153838_contact.csv",
+    "avg_abs_force": 1.2082759959210876,
+    "avg_center_x": 19.075998979577786,
+    "avg_center_y": 9.997564789215698,
+    "avg_force_error": 8.791724004078912,
+    "avg_center_x_error": -3.575998979577784,
+    "avg_center_y_error": 1.5024352107843026,
+    "avg_abs_force_error": 8.791724004078912,
+    "avg_abs_center_x_error": 3.581298225346035,
+    "avg_abs_center_y_error": 1.8501295563497187
+  },
+  "slide": {
+    "samples": 563,
+    "csv_path": "/ws/slide_swabbing/output/feats_force_history_depth_applied_20261207_153838_slide.csv",
+    "avg_abs_force": 10.362922759928457,
+    "avg_center_x": 15.115491075397882,
+    "avg_center_y": 10.986997661070255,
+    "avg_force_error": -0.3629227599284577,
+    "avg_center_x_error": 0.38450892460211766,
+    "avg_center_y_error": 0.5130023389297433,
+    "avg_abs_force_error": 0.638662450055246,
+    "avg_abs_center_x_error": 1.0332727503223555,
+    "avg_abs_center_y_error": 0.8744150458493962
+  }
+}
